@@ -1,0 +1,219 @@
+import React, { useMemo } from 'react';
+import { FileDown, Printer, X } from 'lucide-react';
+import { CurrencyCode, ExpenseRecord } from '../types';
+import { convertFromINR, formatCurrency } from '../utils/currency';
+import { downloadMonthlyPdfReport } from '../utils/pdfReport';
+
+export interface ReportFilterCriteria {
+  dateFrom?: string;
+  dateTo?: string;
+  merchant?: string;
+  category?: string;
+  status?: string;
+}
+
+interface PrintReportModalProps {
+  open: boolean;
+  onClose: () => void;
+  expenses: ExpenseRecord[];
+  displayCurrency: CurrencyCode;
+  title: string;
+  generatedBy: string;
+  filterCriteria?: ReportFilterCriteria;
+  generationTimestamp?: string;
+}
+
+export const PrintReportModal: React.FC<PrintReportModalProps> = ({
+  open,
+  onClose,
+  expenses,
+  displayCurrency,
+  title,
+  generatedBy,
+  filterCriteria,
+  generationTimestamp,
+}) => {
+  const generatedAtLabel = useMemo(() => {
+    if (generationTimestamp) return generationTimestamp;
+    return new Date().toLocaleString('en-IN', {
+      year: 'numeric',
+      month: 'short',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    });
+  }, [generationTimestamp, open]);
+
+  if (!open) return null;
+
+  const totalINR = expenses.reduce((sum, e) => sum + e.amountInINR, 0);
+  const approvedINR = expenses
+    .filter((e) => e.status === 'Approved' || e.status === 'Paid')
+    .reduce((sum, e) => sum + e.amountInINR, 0);
+  const flaggedCount = expenses.filter((e) => e.flags.length > 0).length;
+
+  const fmt = (inr: number) =>
+    formatCurrency(convertFromINR(inr, displayCurrency), displayCurrency);
+
+  const dateRangeLabel =
+    filterCriteria?.dateFrom || filterCriteria?.dateTo
+      ? `${filterCriteria.dateFrom || 'Start'} to ${filterCriteria.dateTo || 'Present'}`
+      : 'All Dates';
+  const merchantLabel = filterCriteria?.merchant?.trim() || 'All Merchants';
+  const categoryLabel =
+    filterCriteria?.category && filterCriteria.category !== 'All'
+      ? filterCriteria.category
+      : 'All Categories';
+  const statusLabel =
+    filterCriteria?.status && filterCriteria.status !== 'All'
+      ? filterCriteria.status
+      : 'All Statuses';
+
+  const handleDownloadPdf = () => {
+    downloadMonthlyPdfReport({
+      title,
+      generatedBy,
+      periodLabel: dateRangeLabel,
+      currency: displayCurrency,
+      expenses,
+    });
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+      <div className="bg-white dark:bg-slate-900 w-full max-w-4xl max-h-[90vh] rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden">
+        <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 no-print">
+          <div>
+            <h2 className="font-display text-base font-bold text-slate-900 dark:text-slate-100">
+              Monthly Financial & Expense Report
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Download an instant PDF document or use print preview.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleDownloadPdf}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg"
+            >
+              <FileDown className="w-3.5 h-3.5" />
+              Download PDF
+            </button>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              Print Preview
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close print preview"
+              className="p-2 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-8 bg-white text-slate-900">
+          <div className="border-b border-slate-200 pb-5 mb-5 flex items-start justify-between gap-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
+                SmartSpend AI · Financial Report
+              </p>
+              <h1 className="font-display text-2xl font-bold text-slate-900 mt-1">
+                {title}
+              </h1>
+              <p className="text-xs text-slate-500 mt-1">
+                Generated by {generatedBy} · Timestamp:{' '}
+                <span className="font-mono tabular-nums text-slate-700">{generatedAtLabel}</span> · Currency: {displayCurrency}
+              </p>
+            </div>
+            <div className="text-right shrink-0">
+              <p className="text-xs text-slate-500">Total Value</p>
+              <p className="text-xl font-mono font-bold text-slate-900 tabular-nums">
+                {fmt(totalINR)}
+              </p>
+            </div>
+          </div>
+
+          {/* Active Filter Criteria & Audit Metadata */}
+          <div className="mb-6 p-3.5 bg-slate-50 border border-slate-200 rounded-lg grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div>
+              <span className="text-[11px] text-slate-500 block">Date Range</span>
+              <span className="font-mono tabular-nums font-medium text-slate-800">{dateRangeLabel}</span>
+            </div>
+            <div>
+              <span className="text-[11px] text-slate-500 block">Merchant Filter</span>
+              <span className="font-medium text-slate-800">{merchantLabel}</span>
+            </div>
+            <div>
+              <span className="text-[11px] text-slate-500 block">Category Scope</span>
+              <span className="font-medium text-slate-800">{categoryLabel}</span>
+            </div>
+            <div>
+              <span className="text-[11px] text-slate-500 block">Status Scope</span>
+              <span className="font-medium text-slate-800">{statusLabel}</span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-4 mb-6">
+            <div className="p-3.5 border border-slate-200 rounded-lg">
+              <p className="text-xs text-slate-500">Claims Included</p>
+              <p className="text-lg font-mono font-bold text-slate-900 tabular-nums mt-0.5">
+                {expenses.length}
+              </p>
+            </div>
+            <div className="p-3.5 border border-slate-200 rounded-lg">
+              <p className="text-xs text-slate-500">Approved & Paid</p>
+              <p className="text-lg font-mono font-bold text-emerald-700 tabular-nums mt-0.5">
+                {fmt(approvedINR)}
+              </p>
+            </div>
+            <div className="p-3.5 border border-slate-200 rounded-lg">
+              <p className="text-xs text-slate-500">Flagged Claims</p>
+              <p className="text-lg font-mono font-bold text-amber-700 tabular-nums mt-0.5">
+                {flaggedCount}
+              </p>
+            </div>
+          </div>
+
+          <table className="w-full text-xs border-collapse">
+            <thead>
+              <tr className="border-b border-slate-300 text-slate-600">
+                <th className="text-left py-2 pr-3 font-semibold">ID</th>
+                <th className="text-left py-2 pr-3 font-semibold">Date</th>
+                <th className="text-left py-2 pr-3 font-semibold">Employee</th>
+                <th className="text-left py-2 pr-3 font-semibold">Merchant</th>
+                <th className="text-left py-2 pr-3 font-semibold">Category</th>
+                <th className="text-left py-2 pr-3 font-semibold">Status</th>
+                <th className="text-right py-2 font-semibold">Amount</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200">
+              {expenses.map((exp) => (
+                <tr key={exp.id}>
+                  <td className="py-2 pr-3 font-mono tabular-nums text-slate-600">{exp.id}</td>
+                  <td className="py-2 pr-3 font-mono tabular-nums text-slate-600">{exp.date}</td>
+                  <td className="py-2 pr-3 text-slate-800">{exp.employeeName}</td>
+                  <td className="py-2 pr-3 font-medium text-slate-900">{exp.merchant}</td>
+                  <td className="py-2 pr-3 text-slate-700">{exp.category}</td>
+                  <td className="py-2 pr-3 text-slate-700">{exp.status}</td>
+                  <td className="py-2 text-right font-mono tabular-nums font-medium text-slate-900">
+                    {fmt(exp.amountInINR)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+};
